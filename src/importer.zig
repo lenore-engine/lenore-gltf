@@ -63,6 +63,8 @@ pub const Image = struct {
 
 // One draw's worth of geometry, in the space its anchor moves.
 pub const Mesh = struct {
+    // Geometry beneath a non-directional punctual light node.
+    fixture: bool = false,
     vertices: []Vertex3D,
     indices: []u32,
     streams: resources.VertexStreams,
@@ -675,6 +677,7 @@ const Builder = struct {
 
         const mesh = node.mesh orelse return true;
         self.measureFixture(node, mesh);
+        const fixture = self.fixtureAncestor(self.parents[node.index]) != null;
         // Section 3.7.3.3: the node names the skin its primitives index. A skin
         // with no joints places nothing, and its geometry then draws rigid.
         const skin: ?animation_parser.SkinPlacement = if (self.doc.nodes[node.index].skin) |index|
@@ -706,7 +709,8 @@ const Builder = struct {
             // Blended geometry stays separate so that sorting it back to front
             // keeps working, and a morph target primitive stays separate because
             // the shader indexes its deltas by vertex within one primitive.
-            const mergeable = skin == null and alpha != .blend and primitive.morph == null;
+            // Fixtures stay separate so their light ancestry survives batching.
+            const mergeable = !fixture and skin == null and alpha != .blend and primitive.morph == null;
             if (mergeable) {
                 const destination = try self.merger.appendPrimitive(
                     self.allocator,
@@ -721,17 +725,24 @@ const Builder = struct {
                 continue;
             }
 
-            try self.appendSeparate(node, primitive, material, skin, anchor, winding);
+            try self.appendSeparate(node, primitive, material, skin, anchor, winding, fixture);
         }
         return true;
     }
 
-    fn measureFixture(self: *Builder, node: scene_graph.Node, mesh: u32) void {
-        var ancestor = self.parents[node.index];
+    fn fixtureAncestor(self: *const Builder, start: ?u32) ?u32 {
+        var ancestor = start;
         while (ancestor) |index| : (ancestor = self.parents[index]) {
             const light_index = self.node_to_light[index] orelse continue;
-            const light = &self.lights.items[light_index];
-            if (light.source.kind == .directional) continue;
+            if (self.lights.items[light_index].source.kind != .directional) return index;
+        }
+        return null;
+    }
+
+    fn measureFixture(self: *Builder, node: scene_graph.Node, mesh: u32) void {
+        var ancestor = self.fixtureAncestor(self.parents[node.index]);
+        while (ancestor) |index| : (ancestor = self.fixtureAncestor(self.parents[index])) {
+            const light = &self.lights.items[self.node_to_light[index].?];
             const position = scene_graph.transformPosition(.{ 0, 0, 0 }, light.world);
             const direction = scene_graph.transformDirection(.{ 0, 0, -1 }, light.world);
             for (self.parsed[mesh]) |primitive| {
@@ -757,6 +768,7 @@ const Builder = struct {
         skin: ?animation_parser.SkinPlacement,
         anchor: ?Slot,
         winding: mesh_merger.Winding,
+        fixture: bool,
     ) Error!void {
         // Checked rather than assumed, for the reason anchorSlot is: the
         // template list is built by a walk over the document's nodes and this is
@@ -767,6 +779,7 @@ const Builder = struct {
             self.node_to_morph[node.index] orelse return error.MorphWithoutTemplate;
 
         var mesh: Mesh = .{
+            .fixture = fixture,
             .vertices = try self.allocator.dupe(Vertex3D, primitive.vertices),
             .indices = &.{},
             .streams = primitive.streams,

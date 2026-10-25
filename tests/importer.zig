@@ -727,3 +727,41 @@ test "importer: fixture clearance uses descendant world vertices and the light k
     try testing.expectApproxEqAbs(@as(f32, 0.4), model.lights[0].fixture_clearance, 1e-5);
     try testing.expectApproxEqAbs(@as(f32, 0.3 * @sqrt(2.0)), model.lights[1].fixture_clearance, 1e-5);
 }
+
+test "importer: point and spot descendants stay fixtures beside plain and directional geometry" {
+    var doc = try load(one_triangle ++
+        \\ "extensionsUsed":["KHR_lights_punctual"],
+        \\ "extensions":{"KHR_lights_punctual":{"lights":[{"type":"point"},{"type":"spot","spot":{"outerConeAngle":0.7}},{"type":"directional"}]}},
+        \\ "nodes":[{"extensions":{"KHR_lights_punctual":{"light":0}},"children":[1]},
+        \\          {"children":[2]},
+        \\          {"mesh":0,"translation":[1,0,0]},
+        \\          {"extensions":{"KHR_lights_punctual":{"light":1}},"children":[4]},
+        \\          {"mesh":0,"translation":[2,0,0]},
+        \\          {"children":[6]},
+        \\          {"mesh":0,"translation":[3,0,0]},
+        \\          {"extensions":{"KHR_lights_punctual":{"light":2}},"children":[8]},
+        \\          {"mesh":0,"translation":[4,0,0]}],
+        \\ "scenes":[{"nodes":[0,3,5,7]}]}
+    );
+    defer doc.deinit();
+    var model = try importer.build(testing.allocator, &doc, "");
+    defer model.deinit(testing.allocator);
+
+    try testing.expectEqual(@as(usize, 3), model.meshes.len);
+    var fixtures: usize = 0;
+    var ordinary: usize = 0;
+    for (model.meshes) |mesh| {
+        if (mesh.fixture) {
+            fixtures += 1;
+            try testing.expectEqual(@as(usize, 3), mesh.vertices.len);
+            const x = mesh.vertices[0].position[0];
+            try testing.expect(x == 1 or x == 2);
+        } else {
+            ordinary += 1;
+            try testing.expectEqual(@as(usize, 6), mesh.vertices.len);
+            for (mesh.vertices) |vertex| try testing.expect(vertex.position[0] >= 3);
+        }
+    }
+    try testing.expectEqual(@as(usize, 2), fixtures);
+    try testing.expectEqual(@as(usize, 1), ordinary);
+}

@@ -99,11 +99,33 @@ pub const Mesh = struct {
     // past load, and resolving it per draw would mean carrying the map that
     // resolves it for as long as the model is alive.
     morph_template: ?u32,
+    // Coarser stand-ins for this mesh, finest first, each drawn in its place
+    // from where its error covers too little of the screen to see. Empty
+    // unless `lod.buildLods` ran; only static meshes get them.
+    lods: []Lod = &.{},
 
     pub fn deinit(self: *Mesh, allocator: Allocator) void {
         allocator.free(self.vertices);
         allocator.free(self.indices);
         if (self.morph) |*morph| morph.deinit(allocator);
+        for (self.lods) |*lod| lod.deinit(allocator);
+        allocator.free(self.lods);
+        self.* = undefined;
+    }
+};
+
+// One level of detail: its own vertices, holding only what its indices
+// reach, under the mesh's material and streams. `error_metres` is how far
+// its surface may stand from the full mesh's, in the model's units; an
+// empty level means that past this error nothing is drawn.
+pub const Lod = struct {
+    vertices: []Vertex3D,
+    indices: []u32,
+    error_metres: f32,
+
+    pub fn deinit(self: *Lod, allocator: Allocator) void {
+        allocator.free(self.vertices);
+        allocator.free(self.indices);
         self.* = undefined;
     }
 };

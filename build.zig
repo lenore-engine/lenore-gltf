@@ -16,6 +16,8 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
+    mod.link_libc = true;
+    mod.linkSystemLibrary("meshoptimizer", .{});
 
     const unit_tests = b.addTest(.{
         .root_module = b.createModule(.{
@@ -29,6 +31,8 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
         }),
     });
+    unit_tests.root_module.link_libc = true;
+    unit_tests.root_module.linkSystemLibrary("meshoptimizer", .{});
     const test_step = b.step("test", "Run unit tests");
     test_step.dependOn(&b.addRunArtifact(unit_tests).step);
 

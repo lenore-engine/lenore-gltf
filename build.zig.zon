@@ -9,6 +9,13 @@
             .url = "https://github.com/lenore-engine/zmath/archive/db8679b72e1d8e4a5f73d25b6d12c9274c6666d2.tar.gz",
             .hash = "zmath-0.11.0-dev-G7WtzpIxAwBMYwVjSx2gyZ4eYpRcMKLQ5_7fxjHBcTor",
         },
+        // An upstream release tarball with no build.zig; the build description
+        // is ours. Pinned to the version this host has installed, so the
+        // module can be compared against the distribution's build.
+        .meshoptimizer = .{
+            .url = "https://github.com/zeux/meshoptimizer/archive/refs/tags/v1.3.tar.gz",
+            .hash = "N-V-__8AAMexJQB791CEydy9LrMMkHO21qTqFvwU2Lx4R5Oj",
+        },
     },
     .paths = .{ "build.zig", "build.zig.zon", "src", "tests", "LICENSE", "AUTHORS" },
 }

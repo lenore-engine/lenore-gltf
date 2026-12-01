@@ -235,9 +235,12 @@ pub fn readBeneath(
     }) catch |err| return refusal(io, directory, name, err);
     defer file.close(io);
 
-    // Zig 0.16 opens a no-follow Windows handle asynchronously, but returns it
-    // with the synchronous flag. Correct the metadata so Threaded uses its APC
-    // read path instead of issuing an invalid synchronous read on that handle.
+    // DECIDE: remove this line. std 0.17.1 opens every Windows file
+    // synchronously, no-follow included, and reports it so (std/Io/Threaded.zig,
+    // `dirOpenFileWindows`: `.IO = .SYNCHRONOUS_NONALERT`, returned with
+    // `.nonblocking = false`). Marking that handle non-blocking sends its reads
+    // down the APC path meant for asynchronous handles. Closed by reading a
+    // glTF on Windows with and without it.
     if (builtin.target.os.tag == .windows) file.flags.nonblocking = true;
 
     // Unlimited rather than the declared byte length: section 3.6.1.1 bounds a

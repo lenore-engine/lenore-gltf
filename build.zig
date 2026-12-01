@@ -6,6 +6,7 @@ pub fn build(b: *std.Build) void {
 
     const resource = b.dependency("lenore_resources", .{ .target = target, .optimize = optimize });
     const zmath = b.dependency("zmath", .{}).module("root");
+    const meshoptimizer = b.dependency("meshoptimizer", .{});
 
     const mod = b.addModule("lenore-gltf", .{
         .root_source_file = b.path("src/root.zig"),
@@ -16,8 +17,16 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
-    mod.link_libc = true;
-    mod.linkSystemLibrary("meshoptimizer", .{});
+    // meshoptimizer from its release tarball rather than the system library,
+    // so the module builds for any target Zig can, a cross target included.
+    // Only the two translation units `lod.zig` declares functions from. The
+    // default allocator in `meshoptimizer.h` is `::operator new`, hence libc++.
+    mod.addCSourceFiles(.{
+        .root = meshoptimizer.path("src"),
+        .files = &.{ "simplifier.cpp", "vfetchoptimizer.cpp" },
+        .flags = &.{ "-std=c++11", "-fno-exceptions", "-fno-rtti" },
+    });
+    mod.link_libcpp = true;
 
     const unit_tests = b.addTest(.{
         .root_module = b.createModule(.{
@@ -31,8 +40,6 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
         }),
     });
-    unit_tests.root_module.link_libc = true;
-    unit_tests.root_module.linkSystemLibrary("meshoptimizer", .{});
     const test_step = b.step("test", "Run unit tests");
     test_step.dependOn(&b.addRunArtifact(unit_tests).step);
 

@@ -79,7 +79,15 @@ test "loader: a symlink is never traversed, at any component" {
 
     // The link is the last component: the buffer itself.
     try write(tmp.dir, "root/models/direct.gltf", documentText("link.bin"));
-    try tmp.dir.symLink(io, "../../outside/secret.bin", "root/models/link.bin", .{});
+    tmp.dir.symLink(io, "../../outside/secret.bin", "root/models/link.bin", .{}) catch |err| {
+        // A Windows host may be unable to make a link at all: exFAT has none
+        // (`FileSystem`), and elsewhere it takes a privilege or Developer Mode.
+        if (@import("builtin").target.os.tag != .windows) return err;
+        switch (err) {
+            error.FileSystem, error.AccessDenied, error.PermissionDenied => return error.SkipZigTest,
+            else => return err,
+        }
+    };
     var root = try tmp.dir.openDir(io, "root", .{});
     defer root.close(io);
 
@@ -91,7 +99,7 @@ test "loader: a symlink is never traversed, at any component" {
     // And the link is a directory on the way: the name resolves entirely inside
     // the root, and only the traversal leaves it.
     try write(tmp.dir, "root/models/indirect.gltf", documentText("elsewhere/secret.bin"));
-    try tmp.dir.symLink(io, "../../outside", "root/models/elsewhere", .{});
+    try tmp.dir.symLink(io, "../../outside", "root/models/elsewhere", .{ .is_directory = true });
 
     // Linux answers a link met by O_NOFOLLOW with ELOOP for the file above and
     // with ENOTDIR here, and both arrive as one refusal.
